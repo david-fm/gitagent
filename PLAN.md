@@ -344,6 +344,12 @@ Eliminar `tests/test_inbox.py`.
 - Anteriormente `_stale_against_read` devolvía `False` si no había `last_reads`. Ahora devuelve `True` (never-read cuenta como stale) cuando el archivo existe.
 - Flujos legítimos que necesitaban ajustarse para cumplir la regla (leer antes de tocar) actualizados en tests.
 
+## 14c. Symlinks + consulta ambigua + target avanzado — v0.6.3
+
+1. ✅ **`list_edits` columna ambigua.** Con los `LEFT JOIN` a `agents`/`intents`, los filtros `session_id`/`file`/`agent_id`/`ts` debían calificarse con `e.`. Fix: `e.agent_id`, `e.file`, `e.ts`, `e.session_id`.
+2. ✅ **Symlinks en worktree.** `list_files_vs_ref` y `diff_vs_ref` usaban `read_bytes()`/`exists()` que siguen el symlink. Un symlink versionado con target roto lanzaba `FileNotFoundError`. Fix: helpers `_disk_bytes_raw()` (symlink → `os.readlink()` target string, que es como git guarda el blob `120000`), `_exists_on_disk()` y `_bytes_diff()` (diff via temp). Ningún symlink se sigue nunca.
+3. ⏳ **Target avanzado durante edición.** `snapshot_session` asume que `target_branch` no avanzó desde `base_sha`. Si otro proceso/dev avanzó `main`, el commit del snapshot reiniciaría `base_sha` y/o replay fallaría. Plan: detectar al inicio de `snapshot_session` si `git show-ref refs/heads/{target}` != `base_sha`; si avanzó → devolver `{status: 'target_advanced', current_base, target_head, files}` y **NO commitar** (el orquestador decide: rebase o snapshot a rama propia). (Decisión abierta: no implementado todavía.)
+
 ## 15. Orden de implementación
 
 1. Rama `feat/v0.6-...`.. `git checkout -b feat/v0.6-pheromone-snapshot` + migraciones.

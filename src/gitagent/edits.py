@@ -420,16 +420,16 @@ def list_edits(
     clauses: list[str] = []
     params: list = []
     if agent_id:
-        clauses.append("agent_id = ?")
+        clauses.append("e.agent_id = ?")
         params.append(agent_id)
     if file:
-        clauses.append("file = ?")
+        clauses.append("e.file = ?")
         params.append(file)
     if since_ts:
-        clauses.append("ts >= ?")
+        clauses.append("e.ts >= ?")
         params.append(since_ts)
     if session_id:
-        clauses.append("session_id = ?")
+        clauses.append("e.session_id = ?")
         params.append(session_id)
 
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""

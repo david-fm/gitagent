@@ -2,7 +2,7 @@
 
 > MCP-first agent workspace manager: shared worktree, pheromone edit tracking, semantic intents, per-file locks, partial snapshots.
 
-`gitagent` v0.6.2 is a total rewrite. The CLI is gone — all operations are exposed as **MCP tools** over stdio. Multiple sessions share ONE global worktree. Every edit is tracked in SQLite with full attribution (the **pheromone**). Coordination — no inbox — emerges from the edit log. Writes acquire per-file locks and **reject informed** (auto-STALE via last-read tracking) on conflict; orchestrators publish their part via **partial snapshots**.
+`gitagent` v0.6.3 is a total rewrite. The CLI is gone — all operations are exposed as **MCP tools** over stdio. Multiple sessions share ONE global worktree. Every edit is tracked in SQLite with full attribution (the **pheromone**). Coordination — no inbox — emerges from the edit log. Writes acquire per-file locks and **reject informed** (auto-STALE via last-read tracking) on conflict; orchestrators publish their part via **partial snapshots**.
 
 ## Install
 

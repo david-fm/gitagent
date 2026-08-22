@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — v0.6.3
+- **`list_edits` column ambiguity fixed.** With the `LEFT JOIN`s to `agents`/`intents`, filter columns needed to be qualified — now `e.agent_id`, `e.file`, `e.ts`, `e.session_id`. Previously filtered calls raised `ambiguous column name: session_id`.
+- **Symlinks in the worktree.** `list_files_vs_ref` / `diff_vs_ref` used `read_bytes()`/`exists()`, which follow symlinks. A tracked symlink with a broken target raised `FileNotFoundError` in `snapshot_status`. Now: symlinks are compared by their link-target string (`os.readlink`, which is what git stores for mode `120000` blobs), never followed. Helpers `_disk_bytes_raw`, `_exists_on_disk`, `_bytes_diff` added.
+- `tests/test_db.py::test_thread_local_connections` made deterministic (per-connection TEMP footprint instead of fragile `id()` counting).
+
 ### Changed (BREAKING) — v0.6.2
 - **Rule A: writing a file you never read is `STALE_WRITE`.** An existing file with no `last_reads` row for the writing agent is treated as a potential clobber: `write`, `edit`, and `delete` are refused with `STALE_WRITE`. The file's creator (its own `last_reads` row is set at creation) can always rewrite it; any other agent must `read_file` first. Closes the race where two agents created the same file sequentially and the second silently overwrote the first.
 - Tests updated to the new discipline (read before touching a file owned by someone else).

@@ -207,20 +207,39 @@ def test_thread_safety(tmp_path: Path):
 
 
 def test_thread_local_connections(tmp_path: Path):
+    """Each thread gets its own SQLite connection object (via TEMP footprint)."""
     db = Database(tmp_path / "local_test.db")
-    conns: dict[int, int] = {}
-
-    main_conn_id = id(db.conn)
+    n_threads = 4
+    results: dict[int, bool] = {}
+    lock = threading.Lock()
 
     def worker(thread_id: int):
-        conns[thread_id] = id(db.conn)
+        # A TEMP table is a per-connection footprint: only the connection that
+        # created it can see it. Create ours, then check that NO other worker's
+        # TEMP table is visible — if one is, we share that worker's connection.
+        try:
+            c = db.conn
+            mine = f"tmp_{thread_id}"
+            c.execute(f"CREATE TEMP TABLE {mine} (v)")
+            names = {
+                r[0]
+                for r in c.execute(
+                    "SELECT name FROM sqlite_temp_master WHERE type='table'"
+                ).fetchall()
+            }
+            others = {f"tmp_{t}" for t in range(n_threads)} - {mine}
+            with lock:
+                results[thread_id] = mine in names and not (others & names)
+        except Exception:  # noqa: BLE001
+            with lock:
+                results[thread_id] = False
 
-    threads = [threading.Thread(target=worker, args=(t,)) for t in range(4)]
+    threads = [threading.Thread(target=worker, args=(t,)) for t in range(n_threads)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
 
-    all_ids = [main_conn_id] + list(conns.values())
-    assert len(set(all_ids)) == 5
+    assert len(results) == n_threads, results
+    assert all(results.values()), results
     db.close()

@@ -194,6 +194,54 @@ def blob_bytes(
     return proc.stdout
 
 
+def _exists_on_disk(p: Path) -> bool:
+    """True if *p* exists on disk without following symlinks.
+
+    ``Path.exists()`` follows symlinks, so a broken symlink would wrongly
+    report False. A symlink "exists" even if its target is gone.
+    """
+    return p.is_symlink() or p.exists()
+
+
+def _disk_bytes_raw(p: Path) -> bytes | None:
+    """Raw on-disk bytes, without following symlinks.
+
+    - symlink  -> encoded link target (what git stores as its blob content)
+    - regular  -> file bytes
+    - missing  -> None
+
+    Never raises on a broken symlink, because ``os.readlink`` does not follow.
+    """
+    if p.is_symlink():
+        return os.readlink(p).encode("utf-8", errors="surrogateescape")
+    if p.exists():
+        return p.read_bytes()
+    return None
+
+
+def _bytes_diff(a: bytes | None, b: bytes | None) -> str:
+    """git --no-index diff between two byte buffers, symlink-safe."""
+    a = a or b""
+    b = b or b""
+    fd_a, ta = tempfile.mkstemp(suffix=".a")
+    fd_b, tb = tempfile.mkstemp(suffix=".b")
+    try:
+        os.close(fd_a)
+        os.close(fd_b)
+        with open(ta, "wb") as fh:
+            fh.write(a)
+        with open(tb, "wb") as fh:
+            fh.write(b)
+        return _run(
+            ["diff", "--no-index", "--no-color", ta, tb],
+            cwd=None,
+            check=False,
+        )
+    finally:
+        os.unlink(ta)
+        os.unlink(tb)
+
+
 def list_files_vs_ref(
     ref: str, cwd: Path | str | None = None
 ) -> dict[str, str]:
@@ -202,6 +250,7 @@ def list_files_vs_ref(
     Status is one of 'added', 'modified', 'deleted'. Comparison is blob-vs-disk
     (index-independent): the live worktree index never tracks agent writes, so
     relying on ``git diff`` would miscount files already committed to *ref*.
+    Symlinks are compared by their link target string, never followed.
     """
     wt = Path(cwd).resolve()
 
@@ -229,7 +278,7 @@ def list_files_vs_ref(
         result[f] = "deleted"
     for f in sorted(tracked & disk):
         target = blob_bytes(ref, f, cwd=cwd)
-        if target is not None and target != (wt / f).read_bytes():
+        if target is not None and target != _disk_bytes_raw(wt / f):
             result[f] = "modified"
     for f in sorted(disk - tracked):
         result[f] = "added"
@@ -241,48 +290,21 @@ def diff_vs_ref(
 ) -> tuple[str, str]:
     """Return ``(status, diff_text)`` for *file* vs *ref* using blob-vs-disk.
 
-    Diff text is produced with ``git diff --no-index`` between the target
-    blob and the current disk content, so index state does not matter.
+    Symlink-safe: only the link target string is compared and diffed, so a
+    broken symlink never raises.
     """
     wt = Path(cwd).resolve()
     disk_path = wt / file
     target = blob_bytes(ref, file, cwd=cwd)
+    disk_raw = _disk_bytes_raw(disk_path)
+    on_disk = _exists_on_disk(disk_path)
 
-    if target is None and not disk_path.exists():
+    if target is None and not on_disk:
         return "clean", ""
     if target is None:
-        out = _run(
-            ["diff", "--no-index", "--no-color", "/dev/null", str(disk_path)],
-            cwd=cwd,
-            check=False,
-        )
-        return "added", out
-    if not disk_path.exists():
-        fd, tmp = tempfile.mkstemp(suffix=f".{Path(file).name}")
-        try:
-            os.close(fd)
-            with open(tmp, "wb") as fh:
-                fh.write(target)
-            out = _run(
-                ["diff", "--no-index", "--no-color", tmp, "/dev/null"],
-                cwd=cwd,
-                check=False,
-            )
-        finally:
-            os.unlink(tmp)
-        return "deleted", out
-    if target == disk_path.read_bytes():
+        return "added", _bytes_diff(None, disk_raw)
+    if not on_disk:
+        return "deleted", _bytes_diff(target, None)
+    if target == disk_raw:
         return "clean", ""
-    fd, tmp = tempfile.mkstemp(suffix=f".{Path(file).name}")
-    try:
-        os.close(fd)
-        with open(tmp, "wb") as fh:
-            fh.write(target)
-        out = _run(
-            ["diff", "--no-index", "--no-color", tmp, str(disk_path)],
-            cwd=cwd,
-            check=False,
-        )
-    finally:
-        os.unlink(tmp)
-    return "modified", out
+    return "modified", _bytes_diff(target, disk_raw)

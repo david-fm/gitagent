@@ -3,7 +3,7 @@ name: gitagent
 description: 'Use this skill when you (or another agent you supervise) need to coordinate multi-agent coding work over Git via MCP — shared worktree, pheromone edit tracking with semantic intents, per-file write locks with informed rejection, partial snapshots per orchestrator. Triggers on "gitagent", "multi-agent git workflow", "coordinate agents", "shared worktree". Do NOT use for: general git questions, single-developer workflows, or non-agent coordination tasks.'
 ---
 
-# gitagent (v0.6.2)
+# gitagent (v0.6.3)
 
 MCP-first agent workspace manager. **One shared worktree**, live edit tracking in SQLite (the **pheromone**), semantic intents, per-file write locks with informed rejection, and **partial snapshots** per orchestrator. No inbox — coordination emerges from the edit log. No CLI — all operations via MCP tools over stdio.
 

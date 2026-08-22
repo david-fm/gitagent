@@ -1,4 +1,4 @@
-"""MCP server entrypoint for gitagent v0.6.0.
+"""MCP server entrypoint for gitagent v0.6.3.
 
 Exposes all gitagent operations as MCP tools via stdio transport. The inbox
 is gone; coordination emerges from the pheromone (edits log) + informed
@@ -11,7 +11,7 @@ from mcp.server import MCPServer
 from . import agents, edits, intents, session, snapshot
 from .errors import GitAgentError
 
-server = MCPServer("gitagent", version="0.6.2")
+server = MCPServer("gitagent", version="0.6.3")
 
 
 def _err(e: Exception) -> dict[str, str]:
