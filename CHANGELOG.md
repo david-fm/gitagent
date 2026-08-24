@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-08-24
+- **Filter pheromone and intents by latest snapshot.** `list_edits`, `list_intents`, and `read_file` (`_edit_rows`) now default to returning entries created at or after the latest snapshot (`SELECT MAX(ts) FROM snapshots`), avoiding historical log pollution across sessions.
+- **`list_intents` parameter expansion.** Added optional `since_ts` and `session_id` filters to `list_intents` and exposed them in the MCP server.
+
 ### Changed — v0.6.3
 - **`list_edits` column ambiguity fixed.** With the `LEFT JOIN`s to `agents`/`intents`, filter columns needed to be qualified — now `e.agent_id`, `e.file`, `e.ts`, `e.session_id`. Previously filtered calls raised `ambiguous column name: session_id`.
 - **Symlinks in the worktree.** `list_files_vs_ref` / `diff_vs_ref` used `read_bytes()`/`exists()`, which follow symlinks. A tracked symlink with a broken target raised `FileNotFoundError` in `snapshot_status`. Now: symlinks are compared by their link-target string (`os.readlink`, which is what git stores for mode `120000` blobs), never followed. Helpers `_disk_bytes_raw`, `_exists_on_disk`, `_bytes_diff` added.

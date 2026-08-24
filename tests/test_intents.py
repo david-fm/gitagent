@@ -1,7 +1,7 @@
 """Tests for intents.py — start_intent, repurpose, get_current_intent."""
 from __future__ import annotations
 
-from gitagent import agents, intents, session
+from gitagent import agents, edits, intents, session, snapshot
 
 
 def test_start_intent(repo_with_gitagent):
@@ -48,3 +48,25 @@ def test_repurpose(repo_with_gitagent):
 
     current = intents.get_current_intent(aid, db=db)
     assert current["intent"] == "build rate limiter"
+
+
+def test_list_intents_filters_by_snapshot(repo_with_gitagent):
+    repo, db = repo_with_gitagent
+    s = session.start_session("filter-test", db=db)
+    aid = agents.register_agent("dev", db=db)["agent_id"]
+
+    intents.start_intent(aid, "old intent", db=db)
+    edits.write(aid, "file.txt", "v1", db=db)
+    assert len(intents.list_intents(db=db)) == 1
+
+    # Snapshot session
+    snapshot.snapshot_session(s["session_id"], "snap 1", db=db)
+
+    # After snapshot, old intent should not appear in default list_intents
+    assert len(intents.list_intents(db=db)) == 0
+
+    # New intent after snapshot
+    intents.start_intent(aid, "new intent", db=db)
+    curr_intents = intents.list_intents(db=db)
+    assert len(curr_intents) == 1
+    assert curr_intents[0]["intent"] == "new intent"

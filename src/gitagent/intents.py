@@ -65,3 +65,40 @@ def get_current_intent(agent_id: str, db: Database | None = None) -> dict | None
         (agent_id,),
     )
     return dict(row) if row else None
+
+
+def list_intents(
+    agent_id: str | None = None,
+    since_ts: str | None = None,
+    session_id: str | None = None,
+    db: Database | None = None,
+) -> list[dict]:
+    """List intents, defaulting to those since the latest snapshot."""
+    db = db or get_db()
+    if since_ts is None:
+        snap_row = db.fetchone("SELECT MAX(ts) AS last_ts FROM snapshots")
+        if snap_row and snap_row["last_ts"]:
+            since_ts = snap_row["last_ts"]
+
+    clauses: list[str] = []
+    params: list = []
+    if agent_id:
+        clauses.append("i.agent_id = ?")
+        params.append(agent_id)
+    if since_ts:
+        clauses.append("i.ts >= ?")
+        params.append(since_ts)
+    if session_id:
+        clauses.append("a.session_id = ?")
+        params.append(session_id)
+
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = db.fetchall(
+        f"""SELECT i.*
+            FROM intents i
+            LEFT JOIN agents a ON a.id = i.agent_id
+            {where}
+            ORDER BY i.ts""",
+        tuple(params),
+    )
+    return [dict(r) for r in rows]

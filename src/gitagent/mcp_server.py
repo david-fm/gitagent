@@ -243,20 +243,16 @@ def list_edits(
 
 
 @server.tool()
-def list_intents(agent_id: str | None = None) -> list[dict]:
-    """List intents."""
+def list_intents(
+    agent_id: str | None = None,
+    since_ts: str | None = None,
+    session_id: str | None = None,
+) -> list[dict]:
+    """List intents, defaulting to those since the latest snapshot."""
     try:
-        from .db import get_db
-
-        db = get_db()
-        if agent_id:
-            rows = db.fetchall(
-                "SELECT * FROM intents WHERE agent_id = ? ORDER BY ts",
-                (agent_id,),
-            )
-        else:
-            rows = db.fetchall("SELECT * FROM intents ORDER BY ts")
-        return [dict(r) for r in rows]
+        return intents.list_intents(
+            agent_id=agent_id, since_ts=since_ts, session_id=session_id
+        )
     except GitAgentError as e:
         return _err(e)
 

@@ -83,17 +83,34 @@ def _record_edit(
     db.commit()
 
 
-def _edit_rows(file: str, db: Database) -> list[dict]:
+def _latest_snapshot_ts(db: Database) -> str | None:
+    row = db.fetchone("SELECT MAX(ts) AS last_ts FROM snapshots")
+    return row["last_ts"] if row else None
+
+
+def _edit_rows(
+    file: str, db: Database, since_ts: str | None = None
+) -> list[dict]:
     """Pheromone rows for *file*: op + role + intent text, ordered by id."""
+    if since_ts is None:
+        since_ts = _latest_snapshot_ts(db)
+
+    clauses = ["e.file = ?"]
+    params: list = [file]
+    if since_ts:
+        clauses.append("e.ts >= ?")
+        params.append(since_ts)
+
+    where = f" WHERE {' AND '.join(clauses)}"
     rows = db.fetchall(
-        """SELECT e.id AS edit_id, e.agent_id, a.role, e.op, e.file,
+        f"""SELECT e.id AS edit_id, e.agent_id, a.role, e.op, e.file,
                   e.replace_all, e.intent_id, i.intent, e.ts
            FROM edits e
            LEFT JOIN agents a ON a.id = e.agent_id
            LEFT JOIN intents i ON i.id = e.intent_id
-           WHERE e.file = ?
+           {where}
            ORDER BY e.id""",
-        (file,),
+        tuple(params),
     )
     return [dict(r) for r in rows]
 
@@ -414,9 +431,12 @@ def list_edits(
     """Debug/observability view: list edits with optional filters.
 
     *limit* caps the number of rows returned (orchestrators use it to pick
-    a snapshot boundary).
+    a snapshot boundary). Defaults to edits since the latest snapshot.
     """
     db = db or get_db()
+    if since_ts is None:
+        since_ts = _latest_snapshot_ts(db)
+
     clauses: list[str] = []
     params: list = []
     if agent_id:
